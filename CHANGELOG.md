@@ -1,5 +1,10 @@
 # Echo changelog
 
+## v0.3.6
+
+- Saving a recording (WAV, FLAC, M4A, OGG) and applying effects like Studio Voice keep going while you use other apps, with a progress notification. Before, Android paused them soon after you switched away
+- Fixed a rare crash when starting a recording or a long job while the phone was very busy: the notification has to appear within a few seconds, and if the screen was stalled Android closed the app. It now starts in a way that has no such deadline
+
 ## v0.3.5
 
 - Recording keeps going when the screen turns off, when you switch to another app, or when you look at your Recordings. Before, Android handed Echo silence as soon as it was out of sight, and switching tabs stopped the take

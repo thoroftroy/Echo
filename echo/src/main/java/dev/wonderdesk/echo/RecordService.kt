@@ -44,7 +44,7 @@ class RecordService : Service() {
         }
         if (!RecSession.active) { stopSelf(); return START_NOT_STICKY }
         val n = build(this)
-        if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(ID, n)
+        runCatching { if (Build.VERSION.SDK_INT >= 29) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(ID, n) }.onFailure { stopSelf() }
         return START_NOT_STICKY
     }
 
@@ -53,7 +53,7 @@ class RecordService : Service() {
         private const val ID = 0xEC40
         private const val ACTION_PAUSE = "dev.wonderdesk.echo.PAUSE"
         fun start(c: Context) {
-            runCatching { c.startForegroundService(Intent(c, RecordService::class.java)) }
+            runCatching { c.startService(Intent(c, RecordService::class.java)) } // not startForegroundService: that one crashes the app if the main thread stalls before promotion
         }
         fun stop(c: Context) { runCatching { c.stopService(Intent(c, RecordService::class.java)) } }
         /** Redraw the notification after a pause or resume. */

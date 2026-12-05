@@ -61,7 +61,7 @@ fun EditorScreen(project: Project, onClose: () -> Unit) {
     BackHandler { st.stopPlayback(); onClose() }
     fun apply(o: Op) { val cur = st.current ?: return; st.stopPlayback()
         scope.launch { st.busy = o.label + "…"; st.progress = null
-            val res = withContext(Dispatchers.Default) { runCatching { Engine.apply(cur, o, ctx) { pr -> st.progress = pr } } }
+            val res = withContext(Dispatchers.Default) { runCatching { WonderBusy.run(ctx.applicationContext, o.label) { Engine.apply(cur, o, ctx) { pr -> st.progress = pr } } } }
             res.onSuccess { project.add(o); st.current = it; st.refresh(); st.selA = -1; st.selB = -1; if (it.frames != cur.frames) st.fitAll(); if (ctx.ep().getBoolean("playAfter", false)) { st.busy = null; st.togglePlay() } }.onFailure { toast.value("Couldn't apply that: ${it.message}") }
             st.busy = null; st.progress = null } }
     val c = st.current
@@ -289,7 +289,7 @@ private fun SavePanel(st: EditorState, project: Project, toast: (String) -> Unit
         val clip = st.current ?: return; st.stopPlayback()
         scope.launch {
             st.busy = "Exporting…"; st.progress = 0f
-            val result = withContext(Dispatchers.IO) { runCatching {
+            val result = withContext(Dispatchers.IO) { runCatching { WonderBusy.run(ctx.applicationContext, "Saving $name") {
                 val (ext, mime) = when (fmt) { "flac" -> "flac" to "audio/flac"; "m4a" -> "m4a" to "audio/mp4"; "ogg" -> "ogg" to "audio/ogg"; else -> "wav" to "audio/wav" }
                 val tmp = File(ctx.cacheDir, "export.$ext")
                 when (fmt) {
@@ -303,7 +303,7 @@ private fun SavePanel(st: EditorState, project: Project, toast: (String) -> Unit
                 val uri = ctx.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cv)!!
                 ctx.contentResolver.openOutputStream(uri)!!.use { o -> tmp.inputStream().use { it.copyTo(o) } }
                 cv.clear(); cv.put(MediaStore.Audio.Media.IS_PENDING, 0); ctx.contentResolver.update(uri, cv, null, null); tmp.delete(); uri to mime
-            } }
+            } } }
             st.busy = null; st.progress = null
             result.onSuccess { (uri, mime) -> toast("Saved to Music › Echo")
                 if (share) ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share")) }
