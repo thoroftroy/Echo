@@ -98,6 +98,7 @@ fun EchoApp() {
     val incoming by MainActivity.incoming
     LaunchedEffect(incoming) {
         val i = incoming ?: (ctx as? android.app.Activity)?.intent
+        if (i?.action == RecordService.ACTION_OPEN_RECORDING || RecSession.active) { tab = "record"; editing = null }
         val u: Uri? = i?.data ?: (i?.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
         MainActivity.incoming.value = null
         if (u != null && (i?.action == Intent.ACTION_VIEW || i?.action == Intent.ACTION_EDIT || i?.action == Intent.ACTION_SEND)) { (ctx as? android.app.Activity)?.intent = Intent(); importAudio(u) }
@@ -113,7 +114,12 @@ fun EchoApp() {
         settings = { EchoSettings() }) {
         toastRef.value = LocalToast.current
         if (tab == "record") RecordPanel(onDone = { p -> if (ctx.ep().getBoolean("autoOpen", true)) editing = p; tab = "projects"; reload() })
-        else ProjectList(projects, onOpen = { editing = it }, onImport = { pick.launch(arrayOf("audio/*")) }, onRecord = { tab = "record" }, onChanged = { reload() })
+        else Column {
+            if (RecSession.active) Panel(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+                ListRow(if (RecSession.paused) "A recording is paused" else "Recording now", subtitle = "Tap to go back to it", icon = WonderIcons.Mic, tint = Color(0xFFE5483C), onClick = { tab = "record" })
+            }
+            ProjectList(projects?.filter { it.dir != RecSession.project?.dir }, onOpen = { editing = it }, onImport = { pick.launch(arrayOf("audio/*")) }, onRecord = { tab = "record" }, onChanged = { reload() })
+        }
     }
 }
 
@@ -170,14 +176,10 @@ private fun RecordPanel(onDone: (Project) -> Unit) {
     var countingIn by remember { mutableStateOf(false) }
     var deviceId by remember { mutableIntStateOf(-1) }
     val devices = remember { ctx.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_INPUTS).filter { it.type != AudioDeviceInfo.TYPE_TELEPHONY } }
-    var rec by remember { mutableStateOf<Recorder?>(null) }
-    var project by remember { mutableStateOf<Project?>(null) }
-    var peak by remember { mutableFloatStateOf(0f) }
-    var level by remember { mutableFloatStateOf(0f) }
+    val rec = RecSession.rec
+    val peak = RecSession.peak; val level = RecSession.level; val paused = RecSession.paused; val beat = RecSession.beat
     var seconds by remember { mutableDoubleStateOf(0.0) }
-    var paused by remember { mutableStateOf(false) }
-    var beat by remember { mutableIntStateOf(-1) }
-    val metronome = remember { Metronome() }
+    val metronome = RecSession.metronome
     val running = rec != null
     // Recording: the scene goes red and moves with your voice (louder is livelier). Paused it holds its breath; counting in, it ticks amber.
     val loud = ((level.coerceIn(0f, 1f) * 5).toInt()) / 5f
@@ -188,10 +190,11 @@ private fun RecordPanel(onDone: (Project) -> Unit) {
         else -> SceneMood()
     })
     DisposableEffect(running) { view.keepScreenOn = running && ctx.ep().getBoolean("keepAwake", true); onDispose { view.keepScreenOn = false } }
-    DisposableEffect(Unit) { onDispose { metronome.stop(); rec?.stop(); SceneFeed.clear() } }
+    // Leaving this screen does not stop a take; only Stop does. The count-in is cancelled, though.
+    DisposableEffect(Unit) { onDispose { if (!RecSession.active) metronome.stop(); SceneFeed.clear() } }
     // Not recording (or paused): the waveform leaves the scene.
     LaunchedEffect(running, paused) { if (!running || paused) { SceneFeed.waveOn = false; SceneFeed.amp = 0f } }
-    LaunchedEffect(running) { while (running) { seconds = (rec?.frames ?: 0L).toDouble() / rate; delay(100) } }
+    LaunchedEffect(running) { while (running) { seconds = (RecSession.rec?.frames ?: 0L).toDouble() / RecSession.rate; delay(100) } }
 
     fun begin() {
         val pr = Project.create(ctx, "Recording " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date()))
@@ -201,20 +204,22 @@ private fun RecordPanel(onDone: (Project) -> Unit) {
         r.gain = Math.pow(10.0, ctx.ep().getInt("gainDb", 0) / 20.0).toFloat()
         val vol = ctx.ep().getInt("metroVol", 80) / 100f
         fun go() {
-            r.start { pk, rms -> peak = pk; level = rms; dev.wonderdesk.shared.SceneFeed.waveOn = true; dev.wonderdesk.shared.SceneFeed.push((rms * 3.2f).coerceIn(0f, 1f)) }
+            r.start { pk, rms -> RecSession.peak = pk; RecSession.level = rms; dev.wonderdesk.shared.SceneFeed.waveOn = true; dev.wonderdesk.shared.SceneFeed.push((rms * 3.2f).coerceIn(0f, 1f)) }
             if (r.failed != null) { pr.dir.deleteRecursively(); metronome.stop(); countingIn = false; return }
-            project = pr; rec = r; paused = false; seconds = 0.0; countingIn = false
-            if (metro && !metronome.isRunning) metronome.start(bpm, beats, vol) { b -> beat = b }
+            RecSession.rate = rate; RecSession.project = pr; RecSession.rec = r; RecSession.paused = false; seconds = 0.0; countingIn = false
+            RecordService.start(ctx)
+            if (metro && !metronome.isRunning) metronome.start(bpm, beats, vol) { b -> RecSession.beat = b }
         }
         if (metro && ctx.ep().getBoolean("countIn", false)) {
             // One bar of clicks first, so you can come in on the beat; none of it is recorded.
-            countingIn = true; metronome.start(bpm, beats, vol) { b -> beat = b }
+            countingIn = true; metronome.start(bpm, beats, vol) { b -> RecSession.beat = b }
             scope.launch { delay(beats * 60_000L / bpm); go() }
         } else go()
     }
     fun finish() {
-        val r = rec ?: return; val pr = project ?: return
-        metronome.stop(); r.stop(); rec = null; project = null; beat = -1
+        val r = RecSession.rec ?: return; val pr = RecSession.project ?: return
+        metronome.stop(); r.stop(); RecSession.rec = null; RecSession.project = null; RecSession.beat = -1; RecSession.paused = false
+        RecordService.stop(ctx)
         if (r.frames < rate / 4) { pr.dir.deleteRecursively(); return }
         onDone(pr)
     }
@@ -241,7 +246,7 @@ private fun RecordPanel(onDone: (Project) -> Unit) {
                 if (countingIn) Text("Count-in: beat " + (if (beat >= 0) beat + 1 else 1), color = p.accent, style = MaterialTheme.typography.titleMedium)
                 if (!running && !countingIn) WButton("Start recording", { startClicked() }, Modifier.fillMaxWidth(), kind = ButtonKind.Primary, icon = WonderIcons.Mic)
                 else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    WButton(if (paused) "Resume" else "Pause", { paused = !paused; rec?.paused = paused }, icon = if (paused) WonderIcons.PlayArrow else WonderIcons.Pause)
+                    WButton(if (paused) "Resume" else "Pause", { RecSession.setPaused(ctx, !paused) }, icon = if (paused) WonderIcons.PlayArrow else WonderIcons.Pause)
                     WButton("Stop and edit", { finish() }, kind = ButtonKind.Primary, icon = WonderIcons.Stop)
                 }
             }

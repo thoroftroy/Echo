@@ -1,5 +1,11 @@
 # Echo changelog
 
+## v0.3.5
+
+- Recording keeps going when the screen turns off, when you switch to another app, or when you look at your Recordings. Before, Android handed Echo silence as soon as it was out of sight, and switching tabs stopped the take
+- While recording, a notification shows the time with Pause and Resume, and tapping it brings you back to the take
+- The Recordings tab shows the take in progress at the top so you can get back to it
+
 ## v0.3.4
 
 - Fixed the thin bright horizontal lines across the moving background: the strips of light were drawn overlapping by a pixel, so every strip edge showed. They now meet exactly and fade smoothly
