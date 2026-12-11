@@ -1,5 +1,11 @@
 # Echo changelog
 
+## v0.4.0
+
+- Sound files on your computer play straight from it through Ripple, with nothing downloaded to the phone. Pick one with the folder button, or open one with Echo from Wayfinder's computer view, and it starts playing at once with a seek bar and skip buttons. Edit in Echo brings a copy in when you want to change it
+- New: ⋮ Just listen to a sound file, for any file you want to hear without making a project of it
+- Double-tap a word in any text box to select it, like everywhere else on the phone. Before, a double tap only moved the cursor
+
 ## v0.3.6
 
 - Saving a recording (WAV, FLAC, M4A, OGG) and applying effects like Studio Voice keep going while you use other apps, with a progress notification. Before, Android paused them soon after you switched away

@@ -79,6 +79,7 @@ fun EchoApp() {
     fun reload() { scope.launch { projects = withContext(Dispatchers.IO) { Project.all(ctx) } } }
     LaunchedEffect(editing) { if (editing == null) reload() }
 
+    var listening by remember { mutableStateOf<Uri?>(null) }
     fun importAudio(uri: Uri) {
         val name = ctx.displayName(uri).substringBeforeLast('.')
         scope.launch {
@@ -94,23 +95,26 @@ fun EchoApp() {
             res.onSuccess { editing = it }.onFailure { toastRef.value("Couldn't open that audio: ${it.message}") }
         }
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) importAudio(u) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) { if (isOnComputer(u)) listening = u else importAudio(u) } }
+    val listenPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) listening = u }
     val incoming by MainActivity.incoming
     LaunchedEffect(incoming) {
         val i = incoming ?: (ctx as? android.app.Activity)?.intent
         if (i?.action == RecordService.ACTION_OPEN_RECORDING || RecSession.active) { tab = "record"; editing = null }
         val u: Uri? = i?.data ?: (i?.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
         MainActivity.incoming.value = null
-        if (u != null && (i?.action == Intent.ACTION_VIEW || i?.action == Intent.ACTION_EDIT || i?.action == Intent.ACTION_SEND)) { (ctx as? android.app.Activity)?.intent = Intent(); importAudio(u) }
+        if (u != null && (i?.action == Intent.ACTION_VIEW || i?.action == Intent.ACTION_EDIT || i?.action == Intent.ACTION_SEND)) { (ctx as? android.app.Activity)?.intent = Intent(); if (i.action == Intent.ACTION_VIEW && isOnComputer(u)) listening = u else importAudio(u) }
     }
 
     editing?.let { p -> WonderKitTheme { EditorScreen(p, onClose = { editing = null }) }; return }
+    listening?.let { u -> ListenScreen(u, onEdit = { listening = null; importAudio(u) }, onClose = { listening = null }); return }
     importing?.let { (step, progress, detail) -> WonderApp(appName = "Echo", about = ABOUT, title = "Echo") { LoadingPane(step, progress = progress, detail = detail) }; return }
 
     WonderApp(needs = APP_NEEDS, appName = "Echo", about = ABOUT,
         tabs = listOf(WonderTab("projects", "Recordings", WonderIcons.MusicNote), WonderTab("record", "Record", WonderIcons.Mic)),
         selectedTab = tab, onTab = { tab = it }, title = "Echo",
         actions = { ToolbarButton(WonderIcons.FolderOpen, "Open an audio file", { pick.launch(arrayOf("audio/*")) }) },
+        menu = listOf(WonderMenuItem("Just listen to a sound file", WonderIcons.PlayArrow) { listenPick.launch(arrayOf("audio/*")) }),
         settings = { EchoSettings() }) {
         toastRef.value = LocalToast.current
         if (tab == "record") RecordPanel(onDone = { p -> if (ctx.ep().getBoolean("autoOpen", true)) editing = p; tab = "projects"; reload() })
