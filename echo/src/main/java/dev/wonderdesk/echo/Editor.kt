@@ -46,21 +46,21 @@ fun EditorScreen(project: Project, onClose: () -> Unit) {
     var rename by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     fun renderAll() { scope.launch {
-        st.busy = "Applying your edits…"; st.progress = null
-        val c = withContext(Dispatchers.Default) { Engine.render(st.original!!, project.ops, ctx) { pr -> st.progress = pr } }
+        st.busy = "Applying your edits"; st.progress = null
+        val c = withContext(Dispatchers.Default) { Engine.render(st.original!!, project.ops, ctx, step = { st.busy = it }) { pr -> st.progress = pr } }
         st.current = c; st.refresh(); st.busy = null; st.progress = null; st.selA = -1; st.selB = -1; st.playhead = st.playhead.coerceAtMost(c.frames)
     } }
     LaunchedEffect(Unit) {
         val o = withContext(Dispatchers.IO) { AudioIo.readWav(project.original) } ?: run { toast.value("Couldn't open this recording"); onClose(); return@LaunchedEffect }
         st.original = o
-        st.busy = "Applying your edits…"
-        val c = withContext(Dispatchers.Default) { Engine.render(o, project.ops, ctx) { pr -> st.progress = pr } }
+        st.busy = "Applying your edits"
+        val c = withContext(Dispatchers.Default) { Engine.render(o, project.ops, ctx, step = { st.busy = it }) { pr -> st.progress = pr } }
         st.current = c; st.busy = null; st.progress = null; st.fitAll(); st.refresh()
     }
     DisposableEffect(Unit) { onDispose { st.stopPlayback() } }
     BackHandler { st.stopPlayback(); onClose() }
     fun apply(o: Op) { val cur = st.current ?: return; st.stopPlayback()
-        scope.launch { st.busy = o.label + "…"; st.progress = null
+        scope.launch { st.busy = o.label; st.progress = null
             val res = withContext(Dispatchers.Default) { runCatching { WonderBusy.run(ctx.applicationContext, o.label) { Engine.apply(cur, o, ctx) { pr -> st.progress = pr } } } }
             res.onSuccess { project.add(o); st.current = it; st.refresh(); st.selA = -1; st.selB = -1; if (it.frames != cur.frames) st.fitAll(); if (ctx.ep().getBoolean("playAfter", false)) { st.busy = null; st.togglePlay() } }.onFailure { toast.value("Couldn't apply that: ${it.message}") }
             st.busy = null; st.progress = null } }
@@ -150,12 +150,8 @@ private const val ABOUT = "Echo records and polishes sound: voice-overs, podcast
 
 @Composable
 private fun Busy(st: EditorState) {
-    WonderDialog(onDismissRequest = {}, title = { Text(st.busy ?: "Working…") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AquaProgress(st.progress, Modifier.fillMaxWidth())
-            Text(st.progress?.let { "${(it * 100).toInt()}%" } ?: "This can take a moment for long recordings.", style = MaterialTheme.typography.bodySmall)
-        }
-    }, confirmButton = {})
+    val length = (st.current ?: st.original)?.let { "${st.project.name} · %d:%02d long".format(it.frames / it.rate / 60, it.frames / it.rate % 60) }
+    WorkDialog(st.busy ?: "Working", length ?: st.project.name, st.progress)
 }
 
 @Composable
@@ -288,7 +284,7 @@ private fun SavePanel(st: EditorState, project: Project, toast: (String) -> Unit
     fun export(share: Boolean) {
         val clip = st.current ?: return; st.stopPlayback()
         scope.launch {
-            st.busy = "Exporting…"; st.progress = 0f
+            st.busy = "Saving as ${formats.firstOrNull { it.first == fmt }?.second ?: fmt}"; st.progress = null
             val result = withContext(Dispatchers.IO) { runCatching { WonderBusy.run(ctx.applicationContext, "Saving $name") {
                 val (ext, mime) = when (fmt) { "flac" -> "flac" to "audio/flac"; "m4a" -> "m4a" to "audio/mp4"; "ogg" -> "ogg" to "audio/ogg"; else -> "wav" to "audio/wav" }
                 val tmp = File(ctx.cacheDir, "export.$ext")

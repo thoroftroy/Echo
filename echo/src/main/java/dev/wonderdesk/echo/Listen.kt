@@ -57,7 +57,7 @@ fun ListenScreen(uri: Uri, onEdit: () -> Unit, onClose: () -> Unit) {
             Icon(WonderIcons.MusicNote, null, Modifier.size(96.dp), tint = Color(0xFF1E7FE8))
             Text(name, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             if (error != null) Text(error!!, color = p.danger, textAlign = TextAlign.Center)
-            else Text(if (buffering) (if (remote) "Fetching from the computer…" else "Loading…") else if (playing) "Playing" else "Paused", color = p.secondaryText)
+            else Text(if (buffering) (if (remote) "Fetching from the computer…" else "Opening the sound file") else if (playing) "Playing" else "Paused", color = p.secondaryText)
             Slider(dragging ?: if (dur > 0) pos.toFloat() / dur else 0f, { dragging = it }, onValueChangeFinished = { dragging?.let { player.seekTo((it * dur).toLong()) }; dragging = null }, enabled = dur > 0, modifier = Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth()) {
                 Text(t(dragging?.let { (it * dur).toLong() } ?: pos), style = MaterialTheme.typography.labelMedium, color = p.secondaryText)

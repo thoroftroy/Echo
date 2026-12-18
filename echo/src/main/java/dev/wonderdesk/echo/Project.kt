@@ -127,9 +127,9 @@ object Engine {
         return Fx.normalizeLoudness(c, v.lufs, -1.0)
     }
 
-    fun render(original: Clip, ops: List<Op>, ctx: Context, progress: (Float) -> Unit = {}): Clip {
+    fun render(original: Clip, ops: List<Op>, ctx: Context, step: (String) -> Unit = {}, progress: (Float) -> Unit = {}): Clip {
         var c = original
-        ops.forEachIndexed { i, op -> c = apply(c, op, ctx) { p -> progress((i + p) / ops.size) } }
+        ops.forEachIndexed { i, op -> step("Edit ${i + 1} of ${ops.size}: ${op.label}"); c = apply(c, op, ctx) { p -> progress((i + p) / ops.size) } }
         return c
     }
 }

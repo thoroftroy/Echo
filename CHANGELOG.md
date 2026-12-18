@@ -1,5 +1,9 @@
 # Echo changelog
 
+## v0.4.1
+
+- **Waiting screens say what is happening**: opening a recording names each edit as it is applied ("Edit 3 of 7: Studio Voice"), and every wait shows the recording's length, the time so far and the time left
+
 ## v0.4.0
 
 - Sound files on your computer play straight from it through Ripple, with nothing downloaded to the phone. Pick one with the folder button, or open one with Echo from Wayfinder's computer view, and it starts playing at once with a seek bar and skip buttons. Edit in Echo brings a copy in when you want to change it

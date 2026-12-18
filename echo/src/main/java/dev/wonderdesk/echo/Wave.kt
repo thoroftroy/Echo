@@ -66,7 +66,7 @@ class Player {
 class EditorState(val ctx: Context, val project: Project) {
     var original by mutableStateOf<Clip?>(null)
     var current by mutableStateOf<Clip?>(null)
-    var busy by mutableStateOf<String?>("Opening…")
+    var busy by mutableStateOf<String?>("Reading the recording")
     var progress by mutableStateOf<Float?>(null)
     var selA by mutableIntStateOf(-1); var selB by mutableIntStateOf(-1)
     var playhead by mutableIntStateOf(0)
