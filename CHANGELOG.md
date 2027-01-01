@@ -1,5 +1,9 @@
 # Echo changelog
 
+## v0.4.2
+
+- **Every question and name box follows your look.** Many of them had stock purple buttons, and stayed light in the dark looks
+
 ## v0.4.1
 
 - **Waiting screens say what is happening**: opening a recording names each edit as it is applied ("Edit 3 of 7: Studio Voice"), and every wait shows the recording's length, the time so far and the time left
